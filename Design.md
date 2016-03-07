@@ -42,11 +42,11 @@ This holds all information about specific locale. Mostly it is just a container.
 
     Note though that only time user has a mutable reference is during constructing the locale. The global object will be returned immutable so it can be shared safely, possibly across threads.
 
-### Traits:
+### Traits
 
 * `Clone` is necessary. Since the default locale will be returned immutable, to modify it it is necessary to clone it, modify the clone and set it as new default. The `Arc`s inside mean the clone is _shallow_.
 
-## The factory.
+## The factory
 
 Basically the factory just needs a
 
@@ -122,11 +122,11 @@ TODO: Here I really don't know what the type should be. I see these options:
 
 Similarly `format_duration` for `std::time::Duration` or suitable trait.
 
-## The `Monetary` trait.
+## The `Monetary` trait
 
 This would look basically like `Numeric` (perhaps even deriving from it), except its formatting would take a `Display`able numeric value _and_ a currency code (ISO-4217). It would also implement somewhat different pattern specifications, because e.g. exponential format makes no sense here and there is an extra option of choosing between currency code (3 letters) and currency symbol.
 
-## The `Collation` trait.
+## The `Collation` trait
 
 This is rather straightforward. There would be:
 
@@ -138,7 +138,7 @@ TODO: The result of `transform` should probably be treated as bytes (so `&[u8]`/
 
 TODO: I am not sure how much the `hash` is actually useful in the rust's default `std::collection::HashMap`, because it does not take a hash functor and the `Hasher` it does take seems totally useless.
 
-## The `Messages` trait.
+## The `Messages` trait
 
 This should have a gettext-like interface:
 
