@@ -10,7 +10,7 @@ This holds all information about specific locale. Mostly it is just a container.
         // some fields omitted
     }
 
-### Methods:
+### Methods
 
 * Generic interface for returning “facets”:
 
@@ -32,7 +32,7 @@ This holds all information about specific locale. Mostly it is just a container.
         fn collate(&self) -> &Collate;
         fn messages(&self) -> &Messages;
 
-    with setters too, of course
+    TODO: We need to decide how to build it in the factory. Either with setters or with some interface for the factory or...
 
         fn set_numeric(&mut self, Arc<Numeric>);
         fn set_time(&mut self, Arc<Time>);
@@ -40,11 +40,29 @@ This holds all information about specific locale. Mostly it is just a container.
         fn set_collate(&mut self, Arc<Collate>);
         fn set_messages(&mut self, Arc<Messages>);
 
-    Note though that only time user has a mutable reference is during constructing the locale. The global object will be returned immutable so it can be shared safely, possibly across threads.
-
 ### Traits
 
-* `Clone` is necessary. Since the default locale will be returned immutable, to modify it it is necessary to clone it, modify the clone and set it as new default. The `Arc`s inside mean the clone is _shallow_.
+* `Clone`
+
+    `Locale` is manipulated by value, so `Clone` is needed and must be cheap (internally `Locale` will use pimpl via `Arc`).
+
+* `Default`
+
+    `Default::default()` should return the invariant locale.
+
+### Static methods
+
+* `fn global() -> Locale`
+
+    Returns the application-wide default locale.
+
+    TODO: Since locale is opt-in in Rust, the `global()` locale could be initialized to the system default automatically.
+
+* `fn set_global(Locale)`
+
+    Sets the application-wide default locale.
+
+TODO: Constructors. Depends on what we do with the setters.
 
 ## The factory
 
