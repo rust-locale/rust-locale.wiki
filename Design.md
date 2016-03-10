@@ -16,13 +16,19 @@ This holds all information about specific locale. Mostly it is just a container.
 
     Getter
 
-        fn facet<F: Facet + std::any::Any>(&self) -> &F;
+        fn facet<F: Facet>(&self) -> &F;
 
-    and setter
+    and reference getter:
 
-        fn set_facet<F: Facet + std::any::Any>(&mut self, Arc<F>);
+        fn ref_facet<F: Facet>(&self) -> Arc<F>;
 
-    TODO: I hope that it will be possible to upcast `Arc<F>` to `Arc<Any>`. `Arc<Any>`, unlike `Box<Any>`, does not have `downcast`, but that is not a problem as the facet only needs to be borrowed from the `Arc` inside the `Locale`. The reason for using `Arc` in the setter, and internally, is that multiple facets could be implemented by the same object and I don't want to duplicate it.
+    The later is needed so we can create facet that depends on other facets that already exist in the default or other `Locale`.
+
+    TODO: Setting could be done with a method that consumes the old instance and produces a new one like C++ does:
+
+        fn with_facet<F: Facet>(self, Arc<F>) -> Self;
+
+    or it could be done using normal setter, because the borrow rules enforce the `Locale` being modified is not otherwise in use (which is the main reason the instances are immutable in C++ that does not have this).
 
 * Wrapper interfaces for standard “facets”:
 
@@ -32,23 +38,13 @@ This holds all information about specific locale. Mostly it is just a container.
         fn collate(&self) -> &Collate;
         fn messages(&self) -> &Messages;
 
-    TODO: We need to decide how to build it in the factory. Either with setters or with some interface for the factory or...
-
-        fn set_numeric(&mut self, Arc<Numeric>);
-        fn set_time(&mut self, Arc<Time>);
-        fn set_monetary(&mut self, Arc<Monetary>);
-        fn set_collate(&mut self, Arc<Collate>);
-        fn set_messages(&mut self, Arc<Messages>);
+    I don't think there is much point in wrapper setters since that will not be used that often.
 
 ### Traits
 
 * `Clone`
 
     `Locale` is manipulated by value, so `Clone` is needed and must be cheap (internally `Locale` will use pimpl via `Arc`).
-
-* `Default`
-
-    `Default::default()` should return the invariant locale.
 
 ### Static methods
 
@@ -62,7 +58,12 @@ This holds all information about specific locale. Mostly it is just a container.
 
     Sets the application-wide default locale.
 
+* `fn invariant() -> Locale`
+
+    Returns the invariant (classic, "C") locale.
+
 TODO: Constructors. Depends on what we do with the setters.
+TODO: Do we want to implement `Default`? I think the ambiguity whether that means `global` or `invariant` suggests that **not**.
 
 ## The factory
 
@@ -89,7 +90,7 @@ A base facet, that provides:
 * Name of the locale for which this facet is created.
 * Associated type for the invariant implementation.
 
-Definition:
+### Definition
 
     trait Facet {
         type Invariant: Facet + Default;
@@ -102,7 +103,7 @@ The point of Invariant associated type is that if the requested `Facet` is not i
 
 ## The `Numeric` trait
 
-Functions:
+### Functions
 
     fn format_int<I: std::fmt::Display>(&self, i: I, fmt: &str, out: &mut std::fmt::Format) -> std::fmt::Result;
     fn format_float<F: std::fmt::Display + std::fmt::LowerExp>(&self, f: F, fmt: &str, out: &mut std::fmt::Format) -> std::fmt::Result;
@@ -129,7 +130,7 @@ TODO: Parsing functions. These will normalize the number from the locale-specifi
 
 TODO: I am taking the names from POSIX/C/C++, but they are badly inconsistent. And this one seems particularly poorly chosen and would deserve some bikeshedding. Perhaps it would be better called `DateTime`? `Temporal`? `Calendar`?
 
-Functions:
+### Functions
 
     fn format_instant<???>(&self, t: ???, fmt: &str, out: &mut std::fmt::Formatter) -> std::fmt::Result
 
@@ -172,3 +173,53 @@ This should have a gettext-like interface:
 A gettext backend would be implemented as separate crate and provided as optional feature.
 
 Another backend (e.g. i20n) could go wild with interpretation of `ctxt` and `msg`, but the feature that if the resource is not found `msg` is returned seems useful to me.
+
+# Convenience traits
+
+## `Localize` trait
+
+Trait to simplify parsing and formatting types that have locale-dependent string representations.
+
+TODO: Bikeshedding the names is seriously needed
+
+### Functions
+
+    fn locale_fmt_local(&self, fmt: &str, locale: &Locale, out: &mut std::fmt::Formatter) -> std::fmt::Result;
+    fn fmt_local(&self, fmt: &str, out: &mut std::fmt::Formatter) -> std::fmt::Result;
+
+These two functions format the invocant according to the locale rules using provided format string to formatter. Essentially they are just direct wrappers for the corresponding functions of the appropriate locale facet.
+
+The first has explicit `Locale` parameter, the second uses `Locale::global()`.
+
+And then there would be two helper functions:
+
+    fn to_locale_local_string(&self, fmt: &str, locale: &Locale) -> String;
+    fn to_local_string(&self, fmt: &str) -> String;
+
+Essentially like `std::fmt::Display::to_string()`.
+
+Only the `locale_fmt_local` needs to be implemented, the other three can have default implementations just delegating to that.
+
+And parsing functions.
+
+    fn parse_locale_local(in: &str, fmt: &str, locale: &Locale) -> Result<(&str, Self), (???, &str)>;
+    fn parse_local(in: &str, fmt: &str) -> Result<(&str, Self), (???, &str)>;
+
+The parsing functions should be done to be easily integrable into [nom](https://crates.io/crates/nom), which is the reason for the complex return type. The error type needs deciding.
+
+And two helpers for consuming complete input:
+
+    fn from_locale_local_string(in: &str, fmt: &str, locale: &Locale) -> Result<Self, ???>;
+    fn from_local_string(in: &str, fmt: &str) -> Result<Self, ???>;
+
+that must consume exactly the whole string and don't return the end position.
+
+TODO: I am not sure how nom actually handles termination. If the input is "100", an int parser can parse it as 100, but if it is a stream, it can't know whether the next character won't be another digit, making it, say, 1002. The parsers should be done so as to behave the same.
+
+## `Lexicographic` trait
+
+TODO: Needs more thought for the name!
+
+This will bring the `collate`, `transform` and `hash` methods of `Collate` facet to `&str` and `String`.
+
+Not sure if it makes sense to provide the variants with explicit locale here since it won't save that much typing. Note that for the `Localize` trait they are needed as base of formatting, but I don't see anything using `Lexicographic` just yet.
