@@ -17,13 +17,13 @@ it wants to get output like
     msg_fmt(ngettext("Your {nbananas} banana will expire on {date}. You have {days} to eat them.",
                      "Your {nbananas} bananas will expire on {date}. You have {days} to eat them.", n)).
         arg("nbananas", n).
-        argfmt("date", date, "ymd").
+        argfmt("date", date, "yMd").
         argfmt("days", days, "1d").
         write_to(std::io::stdout());
 
 The `msg_fmt` function would instantiate a formatting class `MsgFmt`, basically similar to `std::fmt::Format`, but working with dynamic strings.
 
-There would be _two_ ways to provide the format specification for each parameter: either from the format string itself or as additional argument when inserting the parameter. This is so the translators are not bothered with the format specification, but it is still possible to override them from the translation when needed.
+The format strings are provided with the arguments not to bother translators with them.
 
 All the arguments are also named, with strong suggestion to use descriptive names that will give the translators idea what is going to be substituted and also to make it obvious how to reorder the parameters when needed.
 
@@ -33,6 +33,30 @@ All the arguments are also named, with strong suggestion to use descriptive name
 * I used the full name of the `ngettext` function as taken from [GNU Gettext]. I am not sure what kind of aliases to provide; whether the `_` that is default in [GNU Gettext] or perhaps `_!` because unlike functions, macros can have variable number of arguments.
 * There are two common styles of date and time format strings, [strftime] and [cldr 4.8]. The [strftime] ones are really restricted, as far as locale-dependent formats go, to `%c` for date+time, `%x` for date and `%X` for time, without much in the way of requesting short or long etc. format. The [cldr 4.8] require use of the “skeletons”, [cldr 4.2.6], which is quite a bit more work and with standard library data alone we are limited to the three options it provides anyway.
 * We need to come up with format strings for intervals. Likely we'll have to dabble in [cldr 2.6] and it has no support from standard C library. We might pass on this for the first round (the user can always calculate the number and include the “days” in the message, though it will in the above case require separate case with separate count in the above case.
+
+# Unusual translator requests
+
+However the translator to Orangutaneese absolutely insists that writing the date with numeric month looks awful and so does spelling out the number one in the singular sentence.
+
+## Proposed code
+
+The translator can simply do
+
+    # Using numerical month looked silly here and so did the "1" in singular.
+    #: Simple format output:1
+    #, python-brace-format
+    msgid "Your {nbananas} banana will expire on {date}. You have {days} to eat them.",
+    msgid_plural "Your {nbananas} bananas will expire on {date}. You have {days} to eat them."
+    msgstr[0] "Ook. Ook. {date:yMMMMd} Ook! Ook? Ook. Ook. Ook? Ook. Ook? {days} Ook! Ook!"
+    msgstr[1] "Ook. {nbananas} Ook? Ook. {date:yMMMMd} Ook! Ook? Ook. Ook. Ook? Ook. Ook? {days} Ook! Ook!"
+
+The `{date:yMMMMd}` overrides the date format string to `yMMMMd`.
+
+The placeholders may be omitted when they are not needed.
+
+## Open issues
+
+* I am not sure `msgfmt` won't blow up checking the `python-brace-format` with omitted or changed placeholders. We can also try using `pocompile` from [translate toolkit](http://toolkit.translatehouse.org/) or write our own compiler with appropriate checks.
 
 # Simple value formatting
 
