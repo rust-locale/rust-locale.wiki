@@ -70,7 +70,7 @@ it wants to put a label on the widget looking like
 
 ## Proposed code
 
-    widget.set_text(now.to_local_string("yMMMMdwhms"));
+    widget.set_text(now.to_local_string("yMMMMdwjms"));
 
 The `to_local_string` would be one of convenience methods defined via trait for common types that have locale-dependent formatting. There would be variants writing to `std::fmt::Formatter` and returning string times having locale parameter and using the user default locale. That trait would also be used by the `MsgFmt` class.
 
