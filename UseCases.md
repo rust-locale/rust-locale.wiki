@@ -1,7 +1,5 @@
 # Simple use
 
-## Description
-
 An Ape Store application wants to warn the <del>monkey</del> <ins>ape</ins> that their banana(s) are about to expire and how much time they have left to consume them. In the user's native language. So given:
 
     let message = "Your {nbananas} banana will expire on {date}. You have {days} to eat them.";
