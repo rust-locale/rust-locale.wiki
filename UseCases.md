@@ -80,6 +80,7 @@ The `to_local_string` would be one of convenience methods defined via trait for 
 
 * The comments about format strings from previous use-case apply.
 * We might consider allowing a format specification structure instead of just string, somewhat like the `NumberFormat` and `DateTimeFormat` of the [ECMA-402]. Disadvantage is that different types will need different specification and that it will be more difficult to extend.
+* Where do we store the local timezone? I am inclined to think we should attach it to the locale, because otherwise the time formatting would need to go to another configurable value. It does, however, somewhat complicate building the `Locale` as the usual language+country does not define it.
 
 [cldr 2.6]: http://www.unicode.org/reports/tr35/tr35-general.html#Unit_Elements
 [cldr 4.2.6]: http://www.unicode.org/reports/tr35/tr35-dates.html#dateTimeFormats
