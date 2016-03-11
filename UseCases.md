@@ -34,6 +34,13 @@ All the arguments are also named, with strong suggestion to use descriptive name
 * There are two common styles of date and time format strings, [strftime] and [cldr 4.8]. The [strftime] ones are really restricted, as far as locale-dependent formats go, to `%c` for date+time, `%x` for date and `%X` for time, without much in the way of requesting short or long etc. format. The [cldr 4.8] require use of the “skeletons”, [cldr 4.2.6], which is quite a bit more work and with standard library data alone we are limited to the three options it provides anyway.
 * We need to come up with format strings for intervals. Likely we'll have to dabble in [cldr 2.6] and it has no support from standard C library. We might pass on this for the first round (the user can always calculate the number and include the “days” in the message, though it will in the above case require separate case with separate count in the above case.
 
+[cldr 2.6]: http://www.unicode.org/reports/tr35/tr35-general.html#Unit_Elements
+[cldr 4.2.6]: http://www.unicode.org/reports/tr35/tr35-dates.html#dateTimeFormats
+[cldr 4.8]: http://www.unicode.org/reports/tr35/tr35-dates.html#Date_Format_Patterns
+[ECMA-402]: http://www.ecma-international.org/ecma-402/2.0/ECMA-402.pdf
+[GNU Gettext]: https://www.gnu.org/software/gettext/gettext.html
+[strftime]: http://linux.die.net/man/3/strftime
+
 # Unusual translator requests
 
 However the translator to Orangutaneese absolutely insists that writing the date with numeric month looks awful and so does spelling out the number one in the singular sentence.
@@ -82,10 +89,122 @@ The `to_local_string` would be one of convenience methods defined via trait for 
 * We might consider allowing a format specification structure instead of just string, somewhat like the `NumberFormat` and `DateTimeFormat` of the [ECMA-402]. Disadvantage is that different types will need different specification and that it will be more difficult to extend.
 * Where do we store the local timezone? I am inclined to think we should attach it to the locale, because otherwise the time formatting would need to go to another configurable value. It does, however, somewhat complicate building the `Locale` as the usual language+country does not define it.
 
-[cldr 2.6]: http://www.unicode.org/reports/tr35/tr35-general.html#Unit_Elements
-[cldr 4.2.6]: http://www.unicode.org/reports/tr35/tr35-dates.html#dateTimeFormats
-[cldr 4.8]: http://www.unicode.org/reports/tr35/tr35-dates.html#Date_Format_Patterns
-[ECMA-402]: http://www.ecma-international.org/ecma-402/2.0/ECMA-402.pdf
-[GNU Gettext]: https://www.gnu.org/software/gettext/gettext.html
-[strftime]: http://linux.die.net/man/3/strftime
+# Users in multiple locales
 
+The Most Forumy Forum engine needs to show messages to the user, with time of delivery, in their own time-zone and their own convention for writing dates and times.
+
+For each user it has:
+
+    struct User {
+        name: String,
+        locale: String, // like "cs-CZ"
+        timezone: String, // like "Europe/Prague"
+    }
+
+    struct Message {
+        from: String,
+        date: SystemTime,
+        text: String,
+    }
+
+and a string template like
+
+    "<h2>From {name} on {date}:</h2><p>{text}</p>"
+
+and it needs to generate something like
+
+> `<h2>Franta Vopička ti 11.3.2016 20:19 napsal:</h2><p>Nazdar!</p>`
+
+## Proposed code
+
+    let spec = LocaleSpec::new(user.locale).with_timezone(user.timezone);
+    let locale = new_locale_for_spec(spec);
+    let text = locale.msg_fmt(gettext("<h2>From {name} on {date}:</h2><p>{text}</p>")).
+        arg("name", msg.from).
+        arg("date", msg.date).
+        arg("text", msg.text).to_string();
+
+With heavy handwaving about what the building sequence should actually look like.
+
+## Open issues
+
+* Naming. While all the names above are open to discussion, here I have particular problem coming up with something sane.
+* The handwaved `new_locale_for_spec` is not a method of either the spec nor the `Locale` because I imagine there may be multiple implementations with different feature set (see further use-cases (when I write them down)). But it would probably still make sense to make the default constructor that most will use to be method in one of them; there is nothing stopping alternate ones from being defined externally.
+* I am not sure how open-ended the `LocaleSpec` needs to be. Besides the timezone, which is specified differently than locales (in most locales it still has a good default though, because most countries only use one timezone), there may be other, rarely used, categories that we may be interested in supporting optionally or eventually. For example, GNU LibC has categories `LC_MEASUREMENT` (defines just one flag whether metric or imperial units should be used) and `LC_PAPER` (defines width and height of default paper) and most other systems probably don't. And I am not sure how likely it is to run across other, similar options.
+
+# Values in multiple locales
+
+The web timetable search and ticket booking system for Feline Airways needs to display departure and arrival times in respective local timezones, but otherwise using the user's usual conventions.
+
+## Proposed code
+
+???
+
+## Open issues
+
+* **!!!!** Now this is the place where I am really at loss, but it is one that will have to shape the separation of roles between the components of the `Locale`. The thing is that I would like to avoid rebuilding the `Locale` completely due to the small change in `LocaleSpec` when the only facet that cares is time. But either the `time` needs to be rebuilt, or the spec needs to be passed to every operation (it can't be easily rebound, because the facets must be `Sync` and that should usually mean immutable).
+    * Note: The `facets` are sub-objects that implement individual functions of the `Locale` like formatting numbers (numeric facet), formatting dates and times (time facet), collating (collate facet) etc.
+* Hm, actually, I've made this case as case where subtle modifications of the locales would be called for, but in fact the timezones would simply be provided together with the timestamps.
+* While this might delete the concern for recombining the facets with some modification, the approach it suggests, having the actual formatting in the trait defined for the formatted type and the facets only providing the necessary data, might still prove simpler.
+
+# Unusual categories
+
+The Massively Multiuser Flying Pig Simulator deals a lot with distances, speeds, altitudes, weights and consumed potatoes. Knowledgeable of the benefits of [dimensional analysis], they use [units] (or maybe [quant]; imagine it's been finished), and as any good physicist they do their calculation in [SI](http://jsbsim.sourceforge.net/). However, those pesky Americans insist on wanting to see miles for distance and feet for height. So they need some way to display units in locale-dependent units. E.g. given
+
+    let altitude = 2326 m;
+    let speed = 22.4 m/s;
+    let distance = 552.8 km;
+
+they need to display:
+
+> Altitude: 7631 ft
+> Speed: 50.1 mph
+> Distance: 343.5 mi
+
+## Proposed code
+
+The `locale` does not know anything about distances and speeds, but fortunately [units] knows about `locale`. It defines an extension facet, `Units`, that can be added to the `Locale` instance:
+
+    Locale::set_global(units::extend_locale(Locale::global()));
+
+and then
+
+    altitude.to_local_string("base,0d");
+    speed.to_local_string("large,h,3s");
+    distance.to_local_string("large,4s");
+
+absolutely, totally handwaving over the possible formats as there are actually many options to choose from here. But the format is **not** part of this proposal. Only the ability to define it in another crate is.
+
+The units library creates an object, implements a `Facet` trait for it and creates the extended locale by calling something like:
+
+    locale.with_facet(units);
+
+## Open issues
+
+* How does the units library inspect the locale to find out whether to use metric or imperial/US customary units and which language to use (the abbreviations are generally the same in all languages that use the latin script, but languages using different scripts usually use abbreviations in that script).
+* Does the `Units` facet defined by the units library get and hold direct references to the other facets from the locale it needs like numeric to format the numeric value and messages to get appropriate unit abbreviations or does it always work with the complete `Locale` object and pull them as needed?
+* And does it even refer to them directly, or does it use the `to_local_string` and similar methods of the numeric type?
+* And can it even refer to them directly or does it need to use the trait, because that's where the actual implementation lives? That would make it harder to add extended formatting (the argument would always have to be wrapped), but it would make it easier to modify the locale, since the unit selector, or e.g. the timezone, would always be referred to directly.
+
+# Unusual values to unusual categories
+
+As if that was not enough, there are some users who insist that altitudes should be in feet, distances in *nautical* miles and speeds in *knots*. There is no damn country where they would be using such insane units, so why the hell do the users want them? Well, it turns out that units used may also depend on field on endeavour and there is one related to the topic of this application that [happens to use them](http://aviation.stackexchange.com/q/2572/524).
+
+## Proposed code
+
+    Locale::set_global(units::extend_locale_units(Locale::global(), units::naval));
+
+Well, handwaving. Does not matter. The point is that units simply need to allow specifying this in their extension `Units` facet. This shouldn't add new requirements to `Locale` over previous use case.
+
+## Open issues
+
+* It is an extension, but the principle is the same as for the other not strictly language- or country-related categories like timezone or paper. Or the other way around, the timezone and paper could just use similar setters.
+
+# TODO:
+
+* Monetary calculations with currency. Similar to the units and explicit timezones cases.
+* Transfer orders requiring word-based formatting of numbers. An argument for having the formatting in the facet and for using format strings all the way through and not parsing them to any kind of structure anywhere visible.
+
+[dimensional analysis]: https://en.wikipedia.org/wiki/Dimensional_analysis
+[units]: https://crates.io/crates/units
+[quant]: https://crates.io/crates/quant
