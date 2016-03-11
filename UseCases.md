@@ -68,6 +68,8 @@ it wants to put a label on the widget looking like
 
 > Pá 11. březen 2016, 18:20:42 SEČ
 
+Notice that the `now` value is given as UTC (`Z` suffix indicates UTC), but the printed value is UTC+1, a.k.a. Central European Time.
+
 ## Proposed code
 
     widget.set_text(now.to_local_string("yMMMMdwjms"));
