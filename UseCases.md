@@ -16,19 +16,27 @@ it wants to get output like
 
     MsgFmt(ngettext("Your {nbananas} banana will expire on {date}. You have {days} to eat them.",
                     "Your {nbananas} bananas will expire on {date}. You have {days} to eat them.", n)).
-        arg("nbananas", n, "").
-        arg("date", date, "%x").
-        arg("days", days, "%d").
+        arg("nbananas", n).
+        argfmt("date", date, "ymd").
+        argfmt("days", days, "1d").
         write_to(std::io::stdout());
+
+The `MsgFmt` would be a formatting class, basically similar to `std::fmt::Format`, but working with dynamic strings.
+
+There would be _two_ ways to provide the format specification for each parameter: either from the format string itself or as additional argument when inserting the parameter. This is so the translators are not bothered with the format specification, but it is still possible to override them from the translation when needed.
+
+All the arguments are also named, with strong suggestion to use descriptive names that will give the translators idea what is going to be substituted and also to make it obvious how to reorder the parameters when needed.
 
 ## Open issues
 
 * I consider the `.arg` chain reasonably ergonomic for start, but some macros similar to the ones for `std::fmt` would be nice.
 * I used the full name of the `ngettext` function as taken from [GNU Gettext]. I am not sure what kind of aliases to provide; whether the `_` that is default in [GNU Gettext] or perhaps `_!` because unlike functions, macros can have variable number of arguments.
-* There are two common styles of date and time format strings, [strftime] and [cldr 4.8]. The [strftime] ones are really restricted to `%c` for date+time, `%x` for date and `%X` for time, without much in the way of requesting short or long etc. format and the [cldr 4.8] require use of the “skeletons”, [cldr 4.2.6], which is quite a bit more work and can't be implemented well with the standard C library data alone.
-* We need to come up with format strings for intervals. The [cldr 4.2.6] also has section about interval formats, but I have not studied it yet.
+* There are two common styles of date and time format strings, [strftime] and [cldr 4.8]. The [strftime] ones are really restricted, as far as locale-dependent formats go, to `%c` for date+time, `%x` for date and `%X` for time, without much in the way of requesting short or long etc. format. The [cldr 4.8] require use of the “skeletons”, [cldr 4.2.6], which is quite a bit more work and with standard library data alone we are limited to the three options it provides anyway.
+* We need to come up with format strings for intervals. Likely we'll have to dabble in [cldr 2.6] and it has no support from standard C library. We might pass on this for the first round (the user can always calculate the number and include the “days” in the message, though it will in the above case require separate case with separate count in the above case.
 
 [GNU Gettext]: https://www.gnu.org/software/gettext/gettext.html
 [strftime]: http://linux.die.net/man/3/strftime
-[cldr 4.8]: http://www.unicode.org/reports/tr35/tr35-dates.html#Date_Format_Patterns
+
+[cldr 2.6]: http://www.unicode.org/reports/tr35/tr35-general.html#Unit_Elements
 [cldr 4.2.6]: http://www.unicode.org/reports/tr35/tr35-dates.html#dateTimeFormats
+[cldr 4.8]: http://www.unicode.org/reports/tr35/tr35-dates.html#Date_Format_Patterns
