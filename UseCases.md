@@ -200,11 +200,55 @@ Well, handwaving. Does not matter. The point is that units simply need to allow 
 
 * It is an extension, but the principle is the same as for the other not strictly language- or country-related categories like timezone or paper. Or the other way around, the timezone and paper could just use similar setters.
 
-# TODO:
-
-* Monetary calculations with currency. Similar to the units and explicit timezones cases.
-* Transfer orders requiring word-based formatting of numbers. An argument for having the formatting in the facet and for using format strings all the way through and not parsing them to any kind of structure anywhere visible.
-
 [dimensional analysis]: https://en.wikipedia.org/wiki/Dimensional_analysis
 [units]: https://crates.io/crates/units
 [quant]: https://crates.io/crates/quant
+
+# Formatting money
+
+A financial package needs to print money amounts, with currency and appropriate format.
+
+## Proposed code
+
+    msg_fmt("... {price} ...").arg("price", (value, "CZK")).to_string()
+
+The formatting will call `locale.monetary().format(value, currency, fmt, out)`, where the value is the raw number and the currency is a [ISO-4217] code.
+
+## Open issues
+
+* For what, if any, type should the formatting trait be defined? We should probably provide some simple tuple-struct and leave the rest on any package that provides some advanced monetary type.
+* How do we represent the [ISO-4217] code? `&str` is rather inefficient, because it is 2 pointers pointing to mere 3 bytes. So I am leaning towards defining a type that will be just `[u8;3]` inside and convertible to/from string.
+* Should the `monetary()` facet format the `value` itself, i.e. refer to a `Numeric` instance internally, or should it provide a format that will be run through `monetary` by the calling formatting trait? More on this in the next use-case.
+
+[ISO-4217]: https://en.wikipedia.org/wiki/ISO_4217
+
+# Special formatting
+
+A banking application wants to print transfer orders and it needs to print the amount in _words_ there (and often also without intervening spaces). This is a tamper-resistant feature as adding something to a number can sometimes be done inconspicuously but doing the same with words is harder and takes a lot of space (which is usually crossed-out around the original value).
+
+So given, say
+
+    let value = (2368, CZK));
+
+it needs to get
+
+> dvatisícetřistašedesátosm Korun českých
+
+## Proposed code
+
+The standard locale implementation will probably not support this, both because it is extra work, because it is very niche feature and because it requires extra data. So the package will need to first install an extension in its locale instance:
+
+    let ext_num = extended_numeric(Locale::global());
+    let ext_mon = extended_monetary(ext_num);
+    Locale::set_global(Locale::global().with_facet(ext_num).with_facet(ext_mon));
+
+and then use the normal formatting, with appropriate format specification.
+
+## Open issues
+
+* The combining of monetary and numeric. Monetary defines the format (most currencies should be formatted with exactly 2 decimal digits, but some with 3 or 0; also negative numbers are written specially, e.g. in parenthesis, in many countries) and the currency symbols, but eventually it delegates formatting the number to the numeric facet.
+
+    * If the `Monetary` facet refers to the `Numeric` facet internally, both facets have to be overridden during set up in this use-case, though the `Monetary` does not really change beyond referring to different `Numeric` instance. However for use it is easier.
+    * Or the `Monetary` facet could just return format to be used with `Numeric` facet and the formatting trait will have to combine them. This makes them more orthogonal, but might limit the functionality (I am not sure there is no locale where general numbers and money amounts use different grouping).
+        * Perhaps a better option would be to have the `Monetary` facet initialize a `MsgFmt` instance. That might be the most flexible solution. This idea would also apply to the `Time` facet. Problem is that I have an idea for avoiding allocation by chaining temporaries with the `MsgFmt::arg` methods that does not allow returning `MsgFmt` object with arguments.
+        * Of course the `Monetary` facet might simply ask for the whole `Locale` reference and pick out what it needs. This would allow it to use the `MsgFmt` machinery internally without having to pass it and therefore deal with having to allocate the chain of arguments somehow.
