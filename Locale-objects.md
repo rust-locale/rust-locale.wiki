@@ -36,6 +36,8 @@ By comparison, the `Java` style decouples the `Locale` instances from the servic
 
 `Locale`s should be constructed using language tags like those specified in [BCP-47](https://www.rfc-editor.org/bcp/bcp47.txt) along with BCP-47 extensions described in UTS #35 ([Unicode Locale Data Markup Language](http://www.unicode.org/reports/tr35/#Unicode_Language_and_Locale_Identifiers)).
 
+# Logical fields
+
 `Locale` instances will provide access to these fields:
 
 + language
