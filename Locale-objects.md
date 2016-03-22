@@ -45,3 +45,7 @@ By comparison, the `Java` style decouples the `Locale` instances from the servic
 + extensions
 
 Our `Locale` implementation may canonicalize language tags. It should check well-formedness of the language tags, but doesn't necessarily need to check validity of language tags.
+
+## POSIX locales?
+
+Our `Locales` _should not_ specify encoding. Encoding is not the concern of a locale. Locale-sensitive operations can be conducted independent of encoding. IO streams and buffers are the layers of a system which are more correctly concerned with encoding.
