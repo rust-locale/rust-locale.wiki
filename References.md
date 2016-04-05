@@ -3,6 +3,7 @@
 * [ICU User Guide](http://userguide.icu-project.org/)
 * [Python Babel](http://babel.pocoo.org/en/latest/index.html)
 * [CLDR](http://cldr.unicode.org/)
+* [Unicode Technical Standard 35: Unicode Locale Data Markup Language](http://www.unicode.org/reports/tr35/)
 * [Google Internationalization](https://developers.google.com/international/)
 * [ECMAScript Internationalization API Spec.](http://www.ecma-international.org/ecma-402/2.0/)
 * [Mozilla l20n framework](http://l20n.org/)
