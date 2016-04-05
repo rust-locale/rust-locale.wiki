@@ -1,53 +1,29 @@
-# Locale objects
+# Locale
 
-There are a few of ways of thinking about locales. One is the `C++` way, another would be the `Java` way. There are others, of course.
+We propose at least two built-in abstract operations for constructing `Locales`:
 
-In our prior discussions, we have largely talked about locales as if we're using `C++`. We brought along some of the terminology and the structure of the locales themselves (reference-counted facets, for example).
+1. `BuildStrictLocale` will accept a language tag as input and will produce a structurally valid, canonicalized `Locale` or an error.
 
-The `Java` internationalization API is used like so:
+ * Structural validity is determined by [`IsStructurallyValidLanguageTag`](http://www.ecma-international.org/ecma-402/2.0/#sec-isstructurallyvalidlanguagetag).
+ * Canonicalization is performed as [`CanonicalizeLanguageTag`](http://www.ecma-international.org/ecma-402/2.0/#sec-canonicalizelanguagetag).
 
-+ create (or get) a `Locale` instance (`Locale loc = new Locale("de-DE");`)
-+ create an instance of a locale-sensitive class, like a `NumberFormat`, `DateFormat`, or `ShoeSizeFormat`, etc.
-+ use the operation for your locale-sensitive purposes: `System.out.println(NumberFormat.getInstance(loc).format(5))`
+ We'll call such a `Locale` "strict".
 
-In this way, the `Locale` is simple. It is merely an identifier for a culture, geographical or political region, or language.
+2. `BuildLenientLocale` will accept a language tag as input and will produce a `Locale` object. Structural validity and canonicalization will not be performed. Since checks are not performed, the "tag" may or may not conform to BCP 47.
 
-In `C++`'s localization API, something like the above would be:
+ We'll call such a `Locale` "lenient". Examples of lenient `Locales` might be the `"C"` or `"POSIX"` locales or a fake `"qa-QA"` `Locale` used for testing and quality assurance purposes.
 
-+ create a `std::locale` instance (`locale loc("de_DE");`)
-+ get a reference to a `Facet` from the locale instance like so `use_facet<ctype<wchar_t>>(loc)` (or using another explicit template spec to indicate which `Facet`)
-+ use the `Facet`'s methods to satisfy your locale-sensitive needs.
+## `Locale` objects
 
-If we follow the `C++` style, we provide access to locale-sensitive services directly through `Locale` instances. Custom services can be provided by inheriting from a `Facet` trait.
+`Locale` objects will consist of at least these logical fields:
 
-If we follow the `Java` style, `Locale` instances are used to construct instances of locale-sensitive service types. Custom services would be implemented however they need to be. Constructors or Builder-classes would merely accept a `Locale` instance in order to configure their locale-sensitive operations.
++ `tag`: the complete language tag provided as input to the abstract constructors
++ `language`
+ * strict `Locales`: the language part of the tag
+ * lenient `Locales`: n/a (`None`?, `Err`? `()`?)
++ `script`
++ `region`
++ `variant`
++ `extensions`
 
----
-
-# `C++` vs `Java`
-
-The `C++` style appears to be more complicated, requiring coupling between `locale`s and `Facet`s. A user needs to register custom (or different) `Facet`s with a locale, and then they have to retrieve a reference to it from the locale itself. The locale also apparently needs to track the references it has handed out.
-
-By comparison, the `Java` style decouples the `Locale` instances from the services which use them, obviating the need to register custom services with locales or to reference-count services or any other such nonsense.
-
----
-
-# Relevant standards
-
-`Locale`s should be constructed using language tags like those specified in [BCP-47](https://www.rfc-editor.org/bcp/bcp47.txt) along with BCP-47 extensions described in UTS #35 ([Unicode Locale Data Markup Language](http://www.unicode.org/reports/tr35/#Unicode_Language_and_Locale_Identifiers)).
-
-# Logical fields
-
-`Locale` instances will provide access to these fields:
-
-+ language
-+ script
-+ region
-+ variant
-+ extensions
-
-Our `Locale` implementation may canonicalize language tags. It should check well-formedness of the language tags, but doesn't necessarily need to check validity of language tags.
-
-## POSIX locales?
-
-Our `Locales` _should not_ specify encoding. Encoding is not the concern of a locale. Locale-sensitive operations can be conducted independent of encoding. IO streams and buffers are the layers of a system which are more correctly concerned with encoding.
+`script`, `region`, `variant`, `extension` fields follow the same pattern established in the `language` field for strict and lenient `Locales`.
