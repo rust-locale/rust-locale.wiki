@@ -1,6 +1,6 @@
 # Locale
 
-`Locale` describes the user's preference for locale-aware operations. It is represented with a string tag with syntax derived from [RFC5646].
+`Locale` describes the user's settings and preferences for locale-aware operations. It is represented with a string tag with syntax derived from [RFC5646].
 
 ## Syntax
 
@@ -85,17 +85,19 @@ Detecting whether the setting is overridden might be somewhat tricky; I have not
 
 `Locale` objects will have following accessors:
 
-- `tag() -> Tag`: the primary tag.
-- `tags() -> TagIterator`: iterator over tags including the alternates.
-- `category(&str) -> TagIterator`: iterator over tags for that catagrory.
+- `tag() -> LanguageTag`: the primary tag.
+- `tags() -> LanguageTagIterator`: iterator over tags including the alternates.
+- `category(&str) -> TagIterator`: iterator over tags for that category.
 
-The `Tag` subobject will further have accessors for:
+The `LanguageTag` sub-object will further have accessors for:
 
 + `language`
 + `script`
 + `region`
 + `variants`: iterator, probably
-+ `extensions`: iterator, probably. Also, the values are combined in the tag, but the iterator should return them separately,  e.g. for `…-u-fw-mon-hc-h24-ms-metric` it should return `u-fw-mon`, `u-hc-h24` and `u-ms-metric`.
++ `extensions`:
+  + iterator, probably. Also, the values are combined in the tag, but the iterator should return them separately,  e.g. for `…-u-fw-mon-hc-h24-ms-metric` it should return `u-fw-mon`, `u-hc-h24` and `u-ms-metric`.
+  + getter: with extensions like `…-u-fw-mon-hc-h24-ms-metric`, `get_extension("fw") returns "mon"`, etc.
 
 The `TagIterator` object will be `Into<Locale>` (which will join all the tags with `:`).
 
