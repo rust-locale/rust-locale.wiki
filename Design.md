@@ -2,43 +2,25 @@ Note: All names are open to bikeshedding.
 
 # Base interface
 
+## The `LanguageTag` struct
+
+This is a [RFC5646] language tag/[RFC4647] language pattern. It is case-normalized for convenience of manipulation.
+
 ## The `Locale` struct
 
-This holds all information about specific locale. Mostly it is just a container.
+This is a collection of `LanguageTag`s. There is always a primary `LanguageTag` and then there may be category-specific overrides and there can be fallbacks.
 
     struct Locale {
         // some fields omitted
     }
 
-### Methods
+### Operations
 
-* Generic interface for returning “facets”:
+* Getting a facet. This might have a method here or in the `Facet` trait or both. Since the facet needs to be polymorphic, either it will still be a trait, in which case we need to be returning `Arc<SomeFacet>`, or it will have to be a type wrapping some kind of `FacetImpl`, which will have to be `Arc` internally too anyway and we would not really hide that detail, because users are supposed to be able to implement their own variants of facets. So, trait and `Arc` is it.
 
-    Getter
+* Iterating over `LanguageTag`s applicable to given category.
 
-        fn facet<F: Facet>(&self) -> &F;
-
-    and reference getter:
-
-        fn ref_facet<F: Facet>(&self) -> Arc<F>;
-
-    The later is needed so we can create facet that depends on other facets that already exist in the default or other `Locale`.
-
-    TODO: Setting could be done with a method that consumes the old instance and produces a new one like C++ does:
-
-        fn with_facet<F: Facet>(self, Arc<F>) -> Self;
-
-    or it could be done using normal setter, because the borrow rules enforce the `Locale` being modified is not otherwise in use (which is the main reason the instances are immutable in C++ that does not have this).
-
-* Wrapper interfaces for standard “facets”:
-
-        fn numeric(&self) -> &Numeric;
-        fn time(&self) -> &Time; // or DateTime? Temporal? Calendar? (see below)
-        fn monetary(&self) -> &Monetary;
-        fn collate(&self) -> &Collate;
-        fn messages(&self) -> &Messages;
-
-    I don't think there is much point in wrapper setters since that will not be used that often.
+* Iterating over all `LanguageTag`s and the categories they apply to.
 
 ### Traits
 
@@ -48,36 +30,37 @@ This holds all information about specific locale. Mostly it is just a container.
 
 ### Static methods
 
-* `fn global() -> Locale`
+* `fn current() -> Locale`
 
-    Returns the application-wide default locale.
+    Current locale is the one that should be used for locale-aware operations unless explicit locale is provided. It is set per-thread.
 
-    TODO: Since locale is opt-in in Rust, the `global()` locale could be initialized to the system default automatically.
+* `fn set_current(Locale)`
 
-* `fn set_global(Locale)`
+    Set `current()`, thread-locally.
 
-    Sets the application-wide default locale.
+* `fn global_default() -> Locale`
+
+    Global default locale, used to initialize the thread-local current locale.
+
+* `fn set_global_default(Locale)`
+
+    Sets the global default.
+
+    TODO: Should this affect all threads that didn't call `set_current()`, or only threads that didn't use the `current()` locale at all yet, i.e. new threads?
+
+* `fn user_default() -> Locale`
+
+    Returns locale found by inspecting operating system. Used to initialize `global_default()` and available in case it was changed and should be reset to the initial value.
 
 * `fn invariant() -> Locale`
 
     Returns the invariant (classic, "C") locale.
 
-TODO: Constructors. Depends on what we do with the setters.
 TODO: Do we want to implement `Default`? I think the ambiguity whether that means `global` or `invariant` suggests that **not**.
 
-## The factory
+# Constructors
 
-Basically the factory just needs a
-
-    fn make_locale(id: &str) -> Locale;
-
-However several other functions will likely be needed e.g. to list available locales. Since different systems will implement this differently, it might be wrapped in a trait to enforce consistency at compile-time.
-
-I am somewhat inclined to say that the `id` is what the operating system uses. This is `ll_CC@Opt.ENC` (`ll` is language ISO-639-1 code, `_CC` is country ISO-3166-1-alpha-2 code, `@Opt` is option and `.ENC` is encoding; all parts except the first are optional) on POSIX systems, `Language_Country` (`Language` is English name of language, `Country` is English name of country) on Windows and other variants on other system (NOTE: Android uses `ll-rCC` in file names, but I am not sure whether the `r` appears in the API).
-
-TODO: Decide, whether we want to normalize to the POSIX format and/or to the CLDR format (`ll-Scrpt-CC`). We can probably add that later.
-
-TODO: C++ only has one “invariant” locale, also called “classic” and identified with "C". However I believe .NET has “Invariant” and “Culture Neutral” locales and I am not sure whether they are different. Needs checking.
+Construction is possible from `LanguageTag`s or suitable composite string.
 
 # Facets
 
@@ -87,19 +70,24 @@ Facets are the actual implementation of the locale-specific logic.
 
 A base facet, that provides:
 
-* Name of the locale for which this facet is created.
 * Associated type for the invariant implementation.
 
 ### Definition
 
-    trait Facet {
-        type Invariant: Facet + Default;
-        fn id(&self) -> &str;
-        fn display_name(&self) -> &str;
-        // TODO: language name, country name etc. (the above two are not fixed either)
+    trait Facet<Trait> where Trait: Facet<Trait> + ?Sized {
+        const id: &'static str;
+        fn get(&Locale) -> Arc<Trait>;
+        type DefaultFactory: FacetFactory<Trait> + Default;
+        fn set_factory(Arc<FacetFactory<Trait>>);
     }
 
-The point of Invariant associated type is that if the requested `Facet` is not in the `Locale`, something can be returned. The instance _may not_ (will not; I want to avoid having to lock it) in the `Locale`. Normally the invariant instance will be an empty struct anyway. It does not need any (non-const) data after all.
+* `const id: &'static str`
+
+    The identifier for overrides specific to this facet in `Locale`.
+
+* `fn get(&Locale) -> Arc<Trait>`
+
+    Function to get instance of this facet for given locale. Alternatively `Locale.get<T: Facet>(&self)`
 
 ## The `Numeric` trait
 
